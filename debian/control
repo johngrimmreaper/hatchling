@@ -2,17 +2,18 @@ Source: hatchling
 Section: python
 Priority: optional
 Maintainer: Stefano Rivera <stefanor@debian.org>
-Build-Depends: debhelper-compat (= 13),
-               dh-sequence-python3,
-               pybuild-plugin-pyproject,
-               python3-all,
+Build-Depends:
+ debhelper-compat (= 13),
+ dh-sequence-python3,
+ pybuild-plugin-pyproject,
+ python3-all
 Standards-Version: 4.6.0
 Homepage: https://ofek.dev/hatch/
 Rules-Requires-Root: no
 
 Package: python3-hatchling
 Architecture: all
-Depends: ${misc:Depends}, ${python3:Depends},
+Depends: ${misc:Depends}, ${python3:Depends}
 Recommends: ${python3:Recommends}
 Suggests: ${python3:Suggests}
 Description: Python package build backend used by Hatch

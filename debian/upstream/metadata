@@ -1,0 +1,10 @@
+---
+Bug-Database: https://github.com/ofek/hatch/issues
+Bug-Submit: https://github.com/ofek/hatch/issues/new
+Documentation: https://ofek.dev/hatch/
+Donation: https://github.com/sponsors/ofek
+Registry:
+  - Name: PyPI
+    Entry: hatchling
+Repository: https://github.com/ofek/hatch.git
+Repository-Browse: https://github.com/ofek/hatch/tree/master/backend

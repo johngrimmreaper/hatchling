@@ -11,6 +11,8 @@ Build-Depends:
  python3-pluggy
 Standards-Version: 4.6.0
 Homepage: https://ofek.dev/hatch/
+Vcs-Browser: https://salsa.debian.org/python-team/packages/hatchling
+Vcs-Git: https://salsa.debian.org/python-team/packages/hatchling.git
 Rules-Requires-Root: no
 
 Package: python3-hatchling

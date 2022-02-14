@@ -1,8 +1,8 @@
-hatchling (0.12.0-1) UNRELEASED; urgency=medium
+hatchling (0.12.0-1) unstable; urgency=medium
 
   * New upstream release.
 
- -- Stefano Rivera <stefanor@debian.org>  Mon, 14 Feb 2022 10:07:21 -0400
+ -- Stefano Rivera <stefanor@debian.org>  Mon, 14 Feb 2022 10:10:25 -0400
 
 hatchling (0.11.3-1) unstable; urgency=medium
 

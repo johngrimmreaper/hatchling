@@ -1,6 +1,6 @@
 Metadata-Version: 2.1
 Name: hatchling
-Version: 0.12.0
+Version: 0.13.0
 Summary: The build backend used by Hatch
 Project-URL: Documentation, https://ofek.dev/hatch/latest/
 Project-URL: Funding, https://github.com/sponsors/ofek

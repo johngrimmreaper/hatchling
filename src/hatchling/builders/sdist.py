@@ -8,6 +8,7 @@ from io import BytesIO
 from time import time as get_current_timestamp
 
 from ..metadata.utils import DEFAULT_METADATA_VERSION, get_core_metadata_constructors
+from ..utils.constants import DEFAULT_BUILD_SCRIPT
 from .plugin.interface import BuilderInterface
 from .utils import get_reproducible_timestamp, normalize_archive_path, normalize_file_permissions, replace_file
 
@@ -32,7 +33,9 @@ class SdistArchive(object):
         self.gettarinfo = lambda *args, **kwargs: self.normalize_tar_metadata(self.tf.gettarinfo(*args, **kwargs))
 
     def create_file(self, contents, *relative_paths):
-        contents = contents.encode('utf-8')
+        # TODO: remove condition when we drop Python 2
+        if not isinstance(contents, bytes):
+            contents = contents.encode('utf-8')
         tar_info = tarfile.TarInfo(normalize_archive_path(os.path.join(self.name, *relative_paths)))
         tar_info.mtime = self.timestamp if self.reproducible else int(get_current_timestamp())
         tar_info.size = len(contents)
@@ -225,6 +228,7 @@ class SdistBuilder(BuilderInterface):
         return contents
 
     def get_default_build_data(self):
+        # Check for inclusion first to avoid redundant pattern matching
         build_data = {'artifacts': []}
         if not self.config.include_path('pyproject.toml'):
             build_data['artifacts'].append('/pyproject.toml')
@@ -238,6 +242,12 @@ class SdistBuilder(BuilderInterface):
             for license_file in license_files:
                 if not self.config.include_path(license_file):
                     build_data['artifacts'].append('/{}'.format(license_file))
+
+        if not self.config.include_path(DEFAULT_BUILD_SCRIPT):
+            build_data['artifacts'].append('/{}'.format(DEFAULT_BUILD_SCRIPT))
+
+        if not self.config.include_path('.gitignore'):
+            build_data['artifacts'].append('/.gitignore')
 
         return build_data
 

@@ -2,6 +2,7 @@ import os
 import shutil
 import sys
 from base64 import urlsafe_b64encode
+from collections import OrderedDict
 
 if sys.version_info[0] >= 3:
 
@@ -20,6 +21,19 @@ else:  # no cov
         os.remove(src)
 
 
+def safe_walk(path):
+    seen = set()
+    for root, dirs, files in os.walk(path, followlinks=True):
+        stat = os.stat(root)
+        identifier = stat.st_dev, stat.st_ino
+        if identifier in seen:
+            del dirs[:]
+            continue
+
+        seen.add(identifier)
+        yield root, dirs, files
+
+
 def get_known_python_major_versions():
     return map(str, sorted((2, 3)))
 
@@ -30,6 +44,21 @@ def normalize_relative_path(path):
 
 def normalize_relative_directory(path):
     return normalize_relative_path(path) + os.path.sep
+
+
+def normalize_inclusion_map(inclusion_map, root):
+    normalized_inclusion_map = {}
+
+    for source, relative_path in inclusion_map.items():
+        source = os.path.expanduser(os.path.normpath(source))
+        if not os.path.isabs(source):
+            source = os.path.abspath(os.path.join(root, source))
+
+        normalized_inclusion_map[source] = normalize_relative_path(relative_path)
+
+    return OrderedDict(
+        sorted(normalized_inclusion_map.items(), key=lambda item: (item[1].count(os.path.sep), item[1], item[0]))
+    )
 
 
 def normalize_archive_path(path):

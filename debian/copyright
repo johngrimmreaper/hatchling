@@ -1,7 +1,7 @@
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
 Upstream-Name: hatchling
 Upstream-Contact:  Ofek Lev <oss@ofek.dev>
-Source: https://github.com/ofek/hatch/tree/master/backend
+Source: https://github.com/pypa/hatch/tree/master/backend
 
 Files: *
 Copyright: 2021-present, Ofek Lev <oss@ofek.dev>

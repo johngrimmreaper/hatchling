@@ -1,6 +1,7 @@
 hatchling (1.1.0-1) UNRELEASED; urgency=medium
 
   * New upstream release.
+  * Switch upstream URLs to PyPA.
 
  -- Stefano Rivera <stefanor@debian.org>  Thu, 19 May 2022 22:29:47 -0400
 

@@ -10,7 +10,7 @@ Build-Depends:
  python3-pathspec,
  python3-pluggy
 Standards-Version: 4.6.0
-Homepage: https://ofek.dev/hatch/
+Homepage: https://hatch.pypa.io/
 Vcs-Browser: https://salsa.debian.org/python-team/packages/hatchling
 Vcs-Git: https://salsa.debian.org/python-team/packages/hatchling.git
 Rules-Requires-Root: no

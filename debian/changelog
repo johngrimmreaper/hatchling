@@ -2,6 +2,8 @@ hatchling (1.1.0-1) UNRELEASED; urgency=medium
 
   * New upstream release.
   * Switch upstream URLs to PyPA.
+  * Make the Debian Python Team the maintainer of the package, as was always
+    intended.
 
  -- Stefano Rivera <stefanor@debian.org>  Thu, 19 May 2022 22:29:47 -0400
 

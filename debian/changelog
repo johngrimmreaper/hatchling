@@ -1,11 +1,11 @@
-hatchling (1.1.0-1) UNRELEASED; urgency=medium
+hatchling (1.1.0-1) unstable; urgency=medium
 
   * New upstream release.
   * Switch upstream URLs to PyPA.
   * Make the Debian Python Team the maintainer of the package, as was always
     intended.
 
- -- Stefano Rivera <stefanor@debian.org>  Thu, 19 May 2022 22:29:47 -0400
+ -- Stefano Rivera <stefanor@debian.org>  Thu, 19 May 2022 22:38:02 -0400
 
 hatchling (0.24.0-1) unstable; urgency=medium
 

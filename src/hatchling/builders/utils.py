@@ -1,7 +1,6 @@
 import os
 import shutil
 from base64 import urlsafe_b64encode
-from collections import OrderedDict
 
 
 def replace_file(src, dst):
@@ -30,12 +29,22 @@ def get_known_python_major_versions():
     return map(str, sorted((2, 3)))
 
 
+def get_relative_path(path, start):
+    relative_path = os.path.relpath(path, start)
+
+    # First iteration of `os.walk`
+    if relative_path == '.':
+        return ''
+
+    return relative_path
+
+
 def normalize_relative_path(path):
-    return os.path.normpath(path).strip(os.path.sep)
+    return os.path.normpath(path).strip(os.sep)
 
 
 def normalize_relative_directory(path):
-    return normalize_relative_path(path) + os.path.sep
+    return normalize_relative_path(path) + os.sep
 
 
 def normalize_inclusion_map(inclusion_map, root):
@@ -48,9 +57,7 @@ def normalize_inclusion_map(inclusion_map, root):
 
         normalized_inclusion_map[source] = normalize_relative_path(relative_path)
 
-    return OrderedDict(
-        sorted(normalized_inclusion_map.items(), key=lambda item: (item[1].count(os.path.sep), item[1], item[0]))
-    )
+    return dict(sorted(normalized_inclusion_map.items(), key=lambda item: (item[1].count(os.sep), item[1], item[0])))
 
 
 def normalize_archive_path(path):

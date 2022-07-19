@@ -1,5 +1,7 @@
 DEFAULT_BUILD_DIRECTORY = 'dist'
 
+EXCLUDED_DIRECTORIES = frozenset(('.git', '__pycache__'))
+
 
 class BuildEnvVars:
     LOCATION = 'HATCH_BUILD_LOCATION'

@@ -7,11 +7,17 @@ from copy import copy
 from io import BytesIO
 from time import time as get_current_timestamp
 
-from ..metadata.spec import DEFAULT_METADATA_VERSION, get_core_metadata_constructors
-from ..utils.constants import DEFAULT_BUILD_SCRIPT, DEFAULT_CONFIG_FILE
-from .config import BuilderConfig
-from .plugin.interface import BuilderInterface
-from .utils import get_reproducible_timestamp, normalize_archive_path, normalize_file_permissions, replace_file
+from hatchling.builders.config import BuilderConfig
+from hatchling.builders.plugin.interface import BuilderInterface
+from hatchling.builders.utils import (
+    get_reproducible_timestamp,
+    normalize_archive_path,
+    normalize_file_permissions,
+    normalize_relative_path,
+    replace_file,
+)
+from hatchling.metadata.spec import DEFAULT_METADATA_VERSION, get_core_metadata_constructors
+from hatchling.utils.constants import DEFAULT_BUILD_SCRIPT, DEFAULT_CONFIG_FILE
 
 
 class SdistArchive:
@@ -72,9 +78,10 @@ class SdistArchive:
 
 class SdistBuilderConfig(BuilderConfig):
     def __init__(self, *args, **kwargs):
-        super(SdistBuilderConfig, self).__init__(*args, **kwargs)
+        super().__init__(*args, **kwargs)
 
         self.__core_metadata_constructor = None
+        self.__strict_naming = None
         self.__support_legacy = None
 
     @property
@@ -97,6 +104,24 @@ class SdistBuilderConfig(BuilderConfig):
             self.__core_metadata_constructor = constructors[core_metadata_version]
 
         return self.__core_metadata_constructor
+
+    @property
+    def strict_naming(self):
+        if self.__strict_naming is None:
+            if 'strict-naming' in self.target_config:
+                strict_naming = self.target_config['strict-naming']
+                if not isinstance(strict_naming, bool):
+                    raise TypeError(
+                        f'Field `tool.hatch.build.targets.{self.plugin_name}.strict-naming` must be a boolean'
+                    )
+            else:
+                strict_naming = self.build_config.get('strict-naming', True)
+                if not isinstance(strict_naming, bool):
+                    raise TypeError('Field `tool.hatch.build.strict-naming` must be a boolean')
+
+            self.__strict_naming = strict_naming
+
+        return self.__strict_naming
 
     @property
     def support_legacy(self):
@@ -157,10 +182,18 @@ class SdistBuilder(BuilderInterface):
                     'setup.py',
                 )
 
-        target = os.path.join(directory, f'{self.project_id}.tar.gz')
+        target = os.path.join(directory, f'{self.artifact_project_id}.tar.gz')
 
         replace_file(archive.path, target)
         return target
+
+    @property
+    def artifact_project_id(self):
+        return (
+            self.project_id
+            if self.config.strict_naming
+            else f'{self.normalize_file_name_component(self.metadata.core.raw_name)}-{self.metadata.version}'
+        )
 
     def construct_setup_py_file(self, packages, extra_dependencies=()):
         contents = '# -*- coding: utf-8 -*-\nfrom setuptools import setup\n\n'
@@ -258,7 +291,7 @@ class SdistBuilder(BuilderInterface):
             contents += '    packages=[\n'
 
             for package in packages:
-                contents += f"        {package.replace(os.path.sep, '.')!r},\n"
+                contents += f"        {package.replace(os.sep, '.')!r},\n"
 
             contents += '    ],\n'
 
@@ -267,31 +300,27 @@ class SdistBuilder(BuilderInterface):
         return contents
 
     def get_default_build_data(self):
-        build_data = {'artifacts': [], 'force_include': {}, 'dependencies': []}
+        force_include = {}
+        build_data = {'force_include': force_include, 'dependencies': []}
 
         for exclusion_files in self.config.vcs_exclusion_files.values():
             for exclusion_file in exclusion_files:
-                build_data['force_include'][exclusion_file] = os.path.basename(exclusion_file)
+                force_include[exclusion_file] = os.path.basename(exclusion_file)
 
-        # Check for inclusion first to avoid redundant pattern matching
-        if not self.config.include_path('pyproject.toml'):
-            build_data['artifacts'].append('/pyproject.toml')
+        force_include[os.path.join(self.root, 'pyproject.toml')] = 'pyproject.toml'
+        force_include[os.path.join(self.root, DEFAULT_BUILD_SCRIPT)] = DEFAULT_BUILD_SCRIPT
+        force_include[os.path.join(self.root, DEFAULT_CONFIG_FILE)] = DEFAULT_CONFIG_FILE
 
         readme_path = self.metadata.core.readme_path
-        if readme_path and not self.config.include_path(readme_path):
-            build_data['artifacts'].append(f'/{readme_path}')
+        if readme_path:
+            readme_path = normalize_relative_path(readme_path)
+            force_include[os.path.join(self.root, readme_path)] = readme_path
 
         license_files = self.metadata.core.license_files
         if license_files:
             for license_file in license_files:
-                if not self.config.include_path(license_file):
-                    build_data['artifacts'].append(f'/{license_file}')
-
-        if not self.config.include_path(DEFAULT_BUILD_SCRIPT):
-            build_data['artifacts'].append(f'/{DEFAULT_BUILD_SCRIPT}')
-
-        if not self.config.include_path(DEFAULT_CONFIG_FILE):
-            build_data['artifacts'].append(f'/{DEFAULT_CONFIG_FILE}')
+                license_file = normalize_relative_path(license_file)
+                force_include[os.path.join(self.root, license_file)] = license_file
 
         return build_data
 

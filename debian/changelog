@@ -1,6 +1,7 @@
 hatchling (1.5.0-1) UNRELEASED; urgency=medium
 
   * New upstream release.
+  * Bump Standards-Version to 4.6.1, no changes needed.
 
  -- Stefano Rivera <stefanor@debian.org>  Tue, 19 Jul 2022 13:40:51 +0200
 

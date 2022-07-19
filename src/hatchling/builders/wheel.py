@@ -6,11 +6,10 @@ import zipfile
 from contextlib import closing
 from io import StringIO
 
-from ..__about__ import __version__
-from ..metadata.spec import DEFAULT_METADATA_VERSION, get_core_metadata_constructors
-from .config import BuilderConfig
-from .plugin.interface import BuilderInterface
-from .utils import (
+from hatchling.__about__ import __version__
+from hatchling.builders.config import BuilderConfig
+from hatchling.builders.plugin.interface import BuilderInterface
+from hatchling.builders.utils import (
     format_file_hash,
     get_known_python_major_versions,
     get_reproducible_timestamp,
@@ -20,6 +19,7 @@ from .utils import (
     replace_file,
     set_zip_info_mode,
 )
+from hatchling.metadata.spec import DEFAULT_METADATA_VERSION, get_core_metadata_constructors
 
 try:
     from editables import EditableProject
@@ -122,11 +122,12 @@ class WheelArchive:
 
 class WheelBuilderConfig(BuilderConfig):
     def __init__(self, *args, **kwargs):
-        super(WheelBuilderConfig, self).__init__(*args, **kwargs)
+        super().__init__(*args, **kwargs)
 
         self.__include_defined = bool(
             self.target_config.get('include', self.build_config.get('include'))
             or self.target_config.get('packages', self.build_config.get('packages'))
+            or self.target_config.get('only-include', self.build_config.get('only-include'))
         )
         self.__include = []
         self.__exclude = []
@@ -135,6 +136,7 @@ class WheelBuilderConfig(BuilderConfig):
         self.__core_metadata_constructor = None
         self.__shared_data = None
         self.__extra_metadata = None
+        self.__strict_naming = None
 
     def set_default_file_selection(self):
         if self.__include or self.__exclude or self.__packages:
@@ -142,17 +144,19 @@ class WheelBuilderConfig(BuilderConfig):
 
         project_name = self.builder.normalize_file_name_component(self.builder.metadata.core.name)
         if os.path.isfile(os.path.join(self.root, project_name, '__init__.py')):
-            self.__include.append(f'/{project_name}')
+            self.__packages.append(project_name)
         elif os.path.isfile(os.path.join(self.root, 'src', project_name, '__init__.py')):
             self.__packages.append(f'src/{project_name}')
+        elif os.path.isfile(os.path.join(self.root, f'{project_name}.py')):
+            self.__packages.append(f'{project_name}.py')
         else:
             from glob import glob
 
             possible_namespace_packages = glob(os.path.join(self.root, '*', project_name, '__init__.py'))
-            if possible_namespace_packages:
+            if len(possible_namespace_packages) == 1:
                 relative_path = os.path.relpath(possible_namespace_packages[0], self.root)
-                namespace = relative_path.split(os.path.sep)[0]
-                self.__include.append(f'/{namespace}')
+                namespace = relative_path.split(os.sep)[0]
+                self.__packages.append(namespace)
             else:
                 self.__include.append('*.py')
                 self.__exclude.append('test*')
@@ -252,6 +256,24 @@ class WheelBuilderConfig(BuilderConfig):
 
         return self.__extra_metadata
 
+    @property
+    def strict_naming(self):
+        if self.__strict_naming is None:
+            if 'strict-naming' in self.target_config:
+                strict_naming = self.target_config['strict-naming']
+                if not isinstance(strict_naming, bool):
+                    raise TypeError(
+                        f'Field `tool.hatch.build.targets.{self.plugin_name}.strict-naming` must be a boolean'
+                    )
+            else:
+                strict_naming = self.build_config.get('strict-naming', True)
+                if not isinstance(strict_naming, bool):
+                    raise TypeError('Field `tool.hatch.build.strict-naming` must be a boolean')
+
+            self.__strict_naming = strict_naming
+
+        return self.__strict_naming
+
 
 class WheelBuilder(BuilderInterface):
     """
@@ -292,7 +314,7 @@ class WheelBuilder(BuilderInterface):
             records.write(f'{archive.metadata_directory}/RECORD,,\n')
             archive.write_metadata('RECORD', records.getvalue())
 
-        target = os.path.join(directory, f"{self.project_id}-{build_data['tag']}.whl")
+        target = os.path.join(directory, f"{self.artifact_project_id}-{build_data['tag']}.whl")
 
         replace_file(archive.path, target)
         return target
@@ -308,14 +330,11 @@ class WheelBuilder(BuilderInterface):
 
         with WheelArchive(self.project_id, self.config.reproducible) as archive, closing(StringIO()) as records:
             exposed_packages = {}
-            for included_file in self.recurse_included_files():
+            for included_file in self.recurse_project_files():
                 if not included_file.path.endswith('.py'):
                     continue
 
                 relative_path = included_file.relative_path
-                if not relative_path:
-                    continue
-
                 distribution_path = included_file.distribution_path
                 path_parts = relative_path.split(os.sep)
 
@@ -348,12 +367,9 @@ class WheelBuilder(BuilderInterface):
                 record = archive.write_file(filename, content)
                 records.write(self.format_record(record))
 
-            if build_data['force_include_editable']:
-                for included_file in self.recurse_explicit_files(
-                    normalize_inclusion_map(build_data['force_include_editable'], self.root)
-                ):
-                    record = archive.add_file(included_file)
-                    records.write(self.format_record(record))
+            for included_file in self.recurse_forced_files(self.get_forced_inclusion_map(build_data)):
+                record = archive.add_file(included_file)
+                records.write(self.format_record(record))
 
             extra_dependencies = list(build_data['dependencies'])
             for dependency in editable_project.dependencies():
@@ -369,7 +385,7 @@ class WheelBuilder(BuilderInterface):
             records.write(f'{archive.metadata_directory}/RECORD,,\n')
             archive.write_metadata('RECORD', records.getvalue())
 
-        target = os.path.join(directory, f"{self.project_id}-{build_data['tag']}.whl")
+        target = os.path.join(directory, f"{self.artifact_project_id}-{build_data['tag']}.whl")
 
         replace_file(archive.path, target)
         return target
@@ -386,19 +402,16 @@ class WheelBuilder(BuilderInterface):
             record = archive.write_file(f"{self.metadata.core.name.replace('-', '_')}.pth", '\n'.join(directories))
             records.write(self.format_record(record))
 
-            if build_data['force_include_editable']:
-                for included_file in self.recurse_explicit_files(
-                    normalize_inclusion_map(build_data['force_include_editable'], self.root)
-                ):
-                    record = archive.add_file(included_file)
-                    records.write(self.format_record(record))
+            for included_file in self.recurse_forced_files(self.get_forced_inclusion_map(build_data)):
+                record = archive.add_file(included_file)
+                records.write(self.format_record(record))
 
             self.write_data(archive, records, build_data, build_data['dependencies'])
 
             records.write(f'{archive.metadata_directory}/RECORD,,\n')
             archive.write_metadata('RECORD', records.getvalue())
 
-        target = os.path.join(directory, f"{self.project_id}-{build_data['tag']}.whl")
+        target = os.path.join(directory, f"{self.artifact_project_id}-{build_data['tag']}.whl")
 
         replace_file(archive.path, target)
         return target
@@ -427,7 +440,7 @@ class WheelBuilder(BuilderInterface):
         # entry_points.txt
         self.write_entry_points_file(archive, records)
 
-        # license_files/
+        # licenses/
         self.add_licenses(archive, records)
 
         # extra_metadata/ - write last
@@ -449,8 +462,10 @@ Root-Is-Purelib: {'true' if build_data['pure_python'] else 'false'}
         records.write(self.format_record(record))
 
     def write_entry_points_file(self, archive, records):
-        record = archive.write_metadata('entry_points.txt', self.construct_entry_points_file())
-        records.write(self.format_record(record))
+        entry_points_file = self.construct_entry_points_file()
+        if entry_points_file:
+            record = archive.write_metadata('entry_points.txt', entry_points_file)
+            records.write(self.format_record(record))
 
     def write_project_metadata(self, archive, records, extra_dependencies=()):
         record = archive.write_metadata(
@@ -462,7 +477,7 @@ Root-Is-Purelib: {'true' if build_data['pure_python'] else 'false'}
         for relative_path in self.metadata.core.license_files:
             license_file = os.path.normpath(os.path.join(self.root, relative_path))
             with open(license_file, 'rb') as f:
-                record = archive.write_metadata(f'license_files/{relative_path}', f.read())
+                record = archive.write_metadata(f'licenses/{relative_path}', f.read())
                 records.write(self.format_record(record))
 
     def add_extra_metadata(self, archive, records):
@@ -504,6 +519,20 @@ Root-Is-Purelib: {'true' if build_data['pure_python'] else 'false'}
 
     def get_default_build_data(self):
         return {'infer_tag': False, 'pure_python': True, 'dependencies': [], 'force_include_editable': {}}
+
+    def get_forced_inclusion_map(self, build_data):
+        if not build_data['force_include_editable']:
+            return self.config.get_force_include()
+
+        return normalize_inclusion_map(build_data['force_include_editable'], self.root)
+
+    @property
+    def artifact_project_id(self):
+        return (
+            self.project_id
+            if self.config.strict_naming
+            else f'{self.normalize_file_name_component(self.metadata.core.raw_name)}-{self.metadata.version}'
+        )
 
     @classmethod
     def get_config_class(cls):

@@ -1,12 +1,11 @@
 import os
-from collections import OrderedDict
 from contextlib import contextmanager
 
 import pathspec
 
-from ..utils.fs import locate_file
-from .constants import DEFAULT_BUILD_DIRECTORY, BuildEnvVars
-from .utils import normalize_inclusion_map, normalize_relative_directory, normalize_relative_path
+from hatchling.builders.constants import DEFAULT_BUILD_DIRECTORY, EXCLUDED_DIRECTORIES, BuildEnvVars
+from hatchling.builders.utils import normalize_inclusion_map, normalize_relative_directory, normalize_relative_path
+from hatchling.utils.fs import locate_file
 
 
 class BuilderConfig:
@@ -21,6 +20,7 @@ class BuilderConfig:
         self.__dependencies = None
         self.__sources = None
         self.__packages = None
+        self.__only_include = None
         self.__force_include = None
         self.__vcs_exclusion_files = None
 
@@ -37,6 +37,7 @@ class BuilderConfig:
         # Modified at build time
         self.build_artifact_spec = None
         self.build_force_include = {}
+        self.build_reserved_paths = set()
 
         # Common options
         self.__directory = None
@@ -68,13 +69,15 @@ class BuilderConfig:
     def target_config(self):
         return self.__target_config
 
-    def include_path(self, relative_path, is_package=True):
+    def include_path(self, relative_path, *, explicit=False, is_package=True):
         return (
             self.path_is_build_artifact(relative_path)
             or self.path_is_artifact(relative_path)
             or (
                 not (self.only_packages and not is_package)
-                and (self.path_is_included(relative_path) and not self.path_is_excluded(relative_path))
+                and not self.path_is_reserved(relative_path)
+                and not self.path_is_excluded(relative_path)
+                and (explicit or self.path_is_included(relative_path))
             )
         )
 
@@ -101,6 +104,20 @@ class BuilderConfig:
             return False
 
         return self.build_artifact_spec.match_file(relative_path)
+
+    def path_is_reserved(self, relative_path):
+        return relative_path in self.build_reserved_paths
+
+    def directory_is_excluded(self, name, relative_path):
+        if name in EXCLUDED_DIRECTORIES:
+            return True
+
+        relative_directory = os.path.join(relative_path, name)
+        return (
+            self.path_is_reserved(relative_directory)
+            # The trailing slash is necessary so e.g. `bar/` matches `foo/bar`
+            or (self.skip_excluded_dirs and self.path_is_excluded(f'{relative_directory}/'))
+        )
 
     @property
     def include_spec(self):
@@ -129,7 +146,7 @@ class BuilderConfig:
             for relative_path in self.packages:
                 # Matching only at the root requires a forward slash, back slashes do not work. As such,
                 # normalize to forward slashes for consistency.
-                all_include_patterns.append(f"/{relative_path.replace(os.path.sep, '/')}/")
+                all_include_patterns.append(f"/{relative_path.replace(os.sep, '/')}/")
 
             if all_include_patterns:
                 self.__include_spec = pathspec.PathSpec.from_lines(
@@ -212,7 +229,7 @@ class BuilderConfig:
     @property
     def hook_config(self):
         if self.__hook_config is None:
-            hook_config = OrderedDict()
+            hook_config = {}
 
             target_hook_config = self.target_config.get('hooks', {})
             if not isinstance(target_hook_config, dict):
@@ -236,7 +253,7 @@ class BuilderConfig:
 
                 hook_config.setdefault(hook_name, config)
 
-            final_hook_config = OrderedDict()
+            final_hook_config = {}
             if not env_var_enabled(BuildEnvVars.NO_HOOKS):
                 all_hooks_enabled = env_var_enabled(BuildEnvVars.HOOKS_ENABLE)
                 for hook_name, config in hook_config.items():
@@ -365,7 +382,8 @@ class BuilderConfig:
     @property
     def dev_mode_dirs(self):
         """
-        Directories which must be added to Python's search path in [dev mode](../config/environment.md#dev-mode).
+        Directories which must be added to Python's search path in
+        [dev mode](../config/environment/overview.md#dev-mode).
         """
         if self.__dev_mode_dirs is None:
             if 'dev-mode-dirs' in self.target_config:
@@ -415,7 +433,7 @@ class BuilderConfig:
     def versions(self):
         if self.__versions is None:
             # Used as an ordered set
-            all_versions = OrderedDict()
+            all_versions = {}
 
             versions = self.target_config.get('versions', [])
             if not isinstance(versions, list):
@@ -456,7 +474,7 @@ class BuilderConfig:
     def dependencies(self):
         if self.__dependencies is None:
             # Used as an ordered set
-            dependencies = OrderedDict()
+            dependencies = {}
 
             target_dependencies = self.target_config.get('dependencies', [])
             if not isinstance(target_dependencies, list):
@@ -541,7 +559,7 @@ class BuilderConfig:
 
                     normalized_path = normalize_relative_path(path)
                     if normalized_path:
-                        normalized_path += os.path.sep
+                        normalized_path += os.sep
 
                     sources[normalize_relative_directory(source)] = normalized_path
             else:
@@ -608,6 +626,38 @@ class BuilderConfig:
 
         return self.__force_include
 
+    @property
+    def only_include(self):
+        if self.__only_include is None:
+            if 'only-include' in self.target_config:
+                only_include_config = self.target_config
+                only_include_location = f'tool.hatch.build.targets.{self.plugin_name}.only-include'
+            else:
+                only_include_config = self.build_config
+                only_include_location = 'tool.hatch.build.only-include'
+
+            only_include = only_include_config.get('only-include', []) or self.packages
+            if not isinstance(only_include, list):
+                raise TypeError(f'Field `{only_include_location}` must be an array')
+
+            inclusion_map = {}
+
+            for i, relative_path in enumerate(only_include, 1):
+                if not isinstance(relative_path, str):
+                    raise TypeError(f'Path #{i} in field `{only_include_location}` must be a string')
+
+                normalized_path = normalize_relative_path(relative_path)
+                if not normalized_path or normalized_path.startswith(('~', '..')):
+                    raise ValueError(f'Path #{i} in field `{only_include_location}` must be relative: {relative_path}')
+                elif normalized_path in inclusion_map:
+                    raise ValueError(f'Duplicate path in field `{only_include_location}`: {normalized_path}')
+
+                inclusion_map[normalized_path] = normalized_path
+
+            self.__only_include = normalize_inclusion_map(inclusion_map, self.root)
+
+        return self.__only_include
+
     def get_distribution_path(self, relative_path):
         # src/foo/bar.py -> foo/bar.py
         for source, replacement in self.sources.items():
@@ -638,12 +688,12 @@ class BuilderConfig:
 
         # https://git-scm.com/docs/gitignore#_pattern_format
         for exclusion_file in self.vcs_exclusion_files['git']:
-            with open(exclusion_file, 'r', encoding='utf-8') as f:
+            with open(exclusion_file, encoding='utf-8') as f:
                 patterns.extend(f.readlines())
 
         # https://linux.die.net/man/5/hgignore
         for exclusion_file in self.vcs_exclusion_files['hg']:
-            with open(exclusion_file, 'r', encoding='utf-8') as f:
+            with open(exclusion_file, encoding='utf-8') as f:
                 glob_mode = False
                 for line in f:
                     exact_line = line.strip()
@@ -674,7 +724,9 @@ class BuilderConfig:
         return []
 
     def default_global_exclude(self):
-        return ['.git', '__pycache__', '*.py[cod]']
+        patterns = ['*.py[cdo]', *EXCLUDED_DIRECTORIES]
+        patterns.sort()
+        return patterns
 
     def get_force_include(self):
         force_include = self.force_include.copy()
@@ -693,10 +745,23 @@ class BuilderConfig:
 
             self.build_force_include.update(normalize_inclusion_map(build_data['force_include'], self.root))
 
+            for inclusion_map in (self.force_include, self.build_force_include):
+                for source, target in inclusion_map.items():
+                    # Ignore source
+                    # old/ -> new/
+                    # old.ext -> new.ext
+                    if source.startswith(f'{self.root}{os.sep}'):
+                        self.build_reserved_paths.add(os.path.relpath(source, self.root))
+                    # Ignore target files only
+                    # ../out.ext -> ../in.ext
+                    elif os.path.isfile(source):
+                        self.build_reserved_paths.add(target)
+
             yield
         finally:
             self.build_artifact_spec = None
             self.build_force_include.clear()
+            self.build_reserved_paths.clear()
 
 
 def env_var_enabled(env_var, default=False):

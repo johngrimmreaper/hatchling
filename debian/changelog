@@ -1,3 +1,9 @@
+hatchling (1.11.0-1) UNRELEASED; urgency=medium
+
+  * New upstream release.
+
+ -- Stefano Rivera <stefanor@debian.org>  Thu, 13 Oct 2022 21:24:17 +0200
+
 hatchling (1.10.0-1) unstable; urgency=medium
 
   * New upstream release.

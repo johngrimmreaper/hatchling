@@ -21,8 +21,9 @@ def download_data(url):
             continue
         else:
             return json.loads(response.content.decode('utf-8'))
-    else:
-        raise Exception('Download failed')
+
+    message = 'Download failed'
+    raise Exception(message)
 
 
 def main():
@@ -44,12 +45,18 @@ def main():
     data_file = project_root / 'src' / 'hatchling' / 'licenses' / 'supported.py'
 
     with closing(StringIO()) as file_contents:
-        file_contents.write(f'VERSION = {latest_version!r}\n\nLICENSES = {{\n')
+        file_contents.write(
+            f"""\
+from __future__ import annotations
+
+VERSION = {latest_version!r}\n\nLICENSES: dict[str, dict[str, str | bool]] = {{
+"""
+        )
 
         for normalized_name, data in sorted(licenses.items()):
             file_contents.write(f'    {normalized_name!r}: {data!r},\n')
 
-        file_contents.write('}\n\nEXCEPTIONS = {\n')
+        file_contents.write('}\n\nEXCEPTIONS: dict[str, dict[str, str | bool]] = {\n')
 
         for normalized_name, data in sorted(exceptions.items()):
             file_contents.write(f'    {normalized_name!r}: {data!r},\n')

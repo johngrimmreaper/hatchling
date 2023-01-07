@@ -1,7 +1,14 @@
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Callable
+
+if TYPE_CHECKING:
+    from hatchling.metadata.core import ProjectMetadata
+
 DEFAULT_METADATA_VERSION = '2.1'
 
 
-def get_core_metadata_constructors():
+def get_core_metadata_constructors() -> dict[str, Callable]:
     """
     https://packaging.python.org/specifications/core-metadata/
     """
@@ -13,7 +20,7 @@ def get_core_metadata_constructors():
     }
 
 
-def construct_metadata_file_1_2(metadata, extra_dependencies=()):
+def construct_metadata_file_1_2(metadata: ProjectMetadata, extra_dependencies: tuple[str] | None = None) -> str:
     """
     https://peps.python.org/pep-0345/
     """
@@ -72,7 +79,7 @@ def construct_metadata_file_1_2(metadata, extra_dependencies=()):
     return metadata_file
 
 
-def construct_metadata_file_2_1(metadata, extra_dependencies=()):
+def construct_metadata_file_2_1(metadata: ProjectMetadata, extra_dependencies: tuple[str] | None = None) -> str:
     """
     https://peps.python.org/pep-0566/
     """
@@ -110,6 +117,9 @@ def construct_metadata_file_2_1(metadata, extra_dependencies=()):
             else:
                 metadata_file += f'{indent}{line}\n'
 
+    if metadata.core.license_expression:
+        metadata_file += f'License-Expression: {metadata.core.license_expression}\n'
+
     if metadata.core.license_files:
         for license_file in metadata.core.license_files:
             metadata_file += f'License-File: {license_file}\n'
@@ -150,7 +160,7 @@ def construct_metadata_file_2_1(metadata, extra_dependencies=()):
     return metadata_file
 
 
-def construct_metadata_file_2_2(metadata, extra_dependencies=()):
+def construct_metadata_file_2_2(metadata: ProjectMetadata, extra_dependencies: tuple[str] | None = None) -> str:
     """
     https://peps.python.org/pep-0643/
     """
@@ -188,6 +198,9 @@ def construct_metadata_file_2_2(metadata, extra_dependencies=()):
             else:
                 metadata_file += f'{indent}{line}\n'
 
+    if metadata.core.license_expression:
+        metadata_file += f'License-Expression: {metadata.core.license_expression}\n'
+
     if metadata.core.license_files:
         for license_file in metadata.core.license_files:
             metadata_file += f'License-File: {license_file}\n'
@@ -228,7 +241,7 @@ def construct_metadata_file_2_2(metadata, extra_dependencies=()):
     return metadata_file
 
 
-def construct_metadata_file_2_3(metadata, extra_dependencies=()):
+def construct_metadata_file_2_3(metadata: ProjectMetadata, extra_dependencies: tuple[str] | None = None) -> str:
     """
     https://peps.python.org/pep-0639/
     """

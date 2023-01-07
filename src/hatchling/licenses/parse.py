@@ -1,7 +1,11 @@
+from __future__ import annotations
+
+from typing import cast
+
 from hatchling.licenses.supported import EXCEPTIONS, LICENSES
 
 
-def get_valid_licenses():
+def get_valid_licenses() -> dict[str, dict[str, str | bool]]:
     valid_licenses = LICENSES.copy()
 
     # https://peps.python.org/pep-0639/#should-custom-license-identifiers-be-allowed
@@ -14,7 +18,7 @@ def get_valid_licenses():
     return valid_licenses
 
 
-def normalize_license_expression(raw_license_expression):
+def normalize_license_expression(raw_license_expression: str) -> str:
     if not raw_license_expression:
         return raw_license_expression
 
@@ -40,15 +44,18 @@ def normalize_license_expression(raw_license_expression):
         elif token == 'with':
             python_tokens.append('or')
         elif token == '(' and python_tokens and python_tokens[-1] not in ('or', 'and'):
-            raise ValueError(f'invalid license expression: {raw_license_expression}')
+            message = f'invalid license expression: {raw_license_expression}'
+            raise ValueError(message)
         else:
             python_tokens.append(token)
 
     python_expression = ' '.join(python_tokens)
     try:
-        assert eval(python_expression) is False
+        if eval(python_expression) is not False:
+            raise Exception
     except Exception:
-        raise ValueError(f'invalid license expression: {raw_license_expression}') from None
+        message = f'invalid license expression: {raw_license_expression}'
+        raise ValueError(message) from None
 
     # Take a final pass to check for unknown licenses/exceptions
     normalized_tokens = []
@@ -59,9 +66,10 @@ def normalize_license_expression(raw_license_expression):
 
         if normalized_tokens and normalized_tokens[-1] == 'WITH':
             if token not in EXCEPTIONS:
-                raise ValueError(f'unknown license exception: {token}')
+                message = f'unknown license exception: {token}'
+                raise ValueError(message)
 
-            normalized_tokens.append(EXCEPTIONS[token]['id'])
+            normalized_tokens.append(cast(str, EXCEPTIONS[token]['id']))
         else:
             if token.endswith('+'):
                 token = token[:-1]
@@ -70,9 +78,10 @@ def normalize_license_expression(raw_license_expression):
                 suffix = ''
 
             if token not in valid_licenses:
-                raise ValueError(f'unknown license: {token}')
+                message = f'unknown license: {token}'
+                raise ValueError(message)
 
-            normalized_tokens.append(valid_licenses[token]['id'] + suffix)
+            normalized_tokens.append(cast(str, valid_licenses[token]['id']) + suffix)
 
     # Construct the normalized expression
     normalized_expression = ' '.join(normalized_tokens)

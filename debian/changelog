@@ -1,6 +1,7 @@
 hatchling (1.14.0-1) UNRELEASED; urgency=medium
 
   * New upstream release.
+  * Build-Depend on python3-trove-classifiers, now required.
 
  -- Stefano Rivera <stefanor@debian.org>  Fri, 07 Apr 2023 10:02:53 -0400
 

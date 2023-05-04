@@ -1,8 +1,8 @@
-hatchling (1.14.1-1) UNRELEASED; urgency=medium
+hatchling (1.14.1-1) experimental; urgency=medium
 
   * New upstream point-release.
 
- -- Stefano Rivera <stefanor@debian.org>  Thu, 04 May 2023 15:12:11 -0400
+ -- Stefano Rivera <stefanor@debian.org>  Thu, 04 May 2023 15:15:54 -0400
 
 hatchling (1.14.0-1) experimental; urgency=medium
 

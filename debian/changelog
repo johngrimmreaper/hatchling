@@ -1,8 +1,8 @@
-hatchling (1.18.0-1) UNRELEASED; urgency=medium
+hatchling (1.18.0-1) unstable; urgency=medium
 
   * New upstream release.
 
- -- Stefano Rivera <stefanor@debian.org>  Sun, 18 Jun 2023 10:34:26 -0400
+ -- Stefano Rivera <stefanor@debian.org>  Sun, 18 Jun 2023 10:35:06 -0400
 
 hatchling (1.17.1-1) unstable; urgency=medium
 

@@ -4,10 +4,12 @@ import csv
 import hashlib
 import os
 import stat
+import sys
 import tempfile
 import zipfile
+from functools import cached_property
 from io import StringIO
-from typing import TYPE_CHECKING, Any, Callable, Iterable, Sequence, Tuple, cast
+from typing import TYPE_CHECKING, Any, Callable, Iterable, NamedTuple, Sequence, Tuple, cast
 
 from hatchling.__about__ import __version__
 from hatchling.builders.config import BuilderConfig
@@ -35,6 +37,13 @@ EDITABLES_MINIMUM_VERSION = '0.3'
 TIME_TUPLE = Tuple[int, int, int, int, int, int]
 
 
+class FileSelectionOptions(NamedTuple):
+    include: list[str]
+    exclude: list[str]
+    packages: list[str]
+    only_include: list[str]
+
+
 class RecordFile:
     def __init__(self) -> None:
         self.__file_obj = StringIO()
@@ -46,7 +55,7 @@ class RecordFile:
     def construct(self) -> str:
         return self.__file_obj.getvalue()
 
-    def __enter__(self) -> RecordFile:
+    def __enter__(self) -> RecordFile:  # noqa: PYI034
         return self
 
     def __exit__(
@@ -139,7 +148,7 @@ class WheelArchive:
 
         return relative_path, f'sha256={hash_digest}', str(len(contents))
 
-    def __enter__(self) -> WheelArchive:
+    def __enter__(self) -> WheelArchive:  # noqa: PYI034
         return self
 
     def __exit__(
@@ -153,75 +162,73 @@ class WheelBuilderConfig(BuilderConfig):
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
 
-        self.__include_defined: bool = bool(
-            self.target_config.get('include', self.build_config.get('include'))
-            or self.target_config.get('packages', self.build_config.get('packages'))
-            or self.target_config.get('only-include', self.build_config.get('only-include'))
-        )
-        self.__include: list[str] = []
-        self.__exclude: list[str] = []
-        self.__packages: list[str] = []
-        self.__only_include: list[str] = []
-
         self.__core_metadata_constructor: Callable[..., str] | None = None
         self.__shared_data: dict[str, str] | None = None
         self.__extra_metadata: dict[str, str] | None = None
         self.__strict_naming: bool | None = None
         self.__macos_max_compat: bool | None = None
 
-    def set_default_file_selection(self) -> None:
-        if self.__include or self.__exclude or self.__packages or self.__only_include:
-            return
+    @cached_property
+    def default_file_selection_options(self) -> FileSelectionOptions:
+        include = self.target_config.get('include', self.build_config.get('include', []))
+        exclude = self.target_config.get('exclude', self.build_config.get('exclude', []))
+        packages = self.target_config.get('packages', self.build_config.get('packages', []))
+        only_include = self.target_config.get('only-include', self.build_config.get('only-include', []))
+
+        if include or packages or only_include:
+            return FileSelectionOptions(include, exclude, packages, only_include)
 
         for project_name in (
             self.builder.normalize_file_name_component(self.builder.metadata.core.raw_name),
             self.builder.normalize_file_name_component(self.builder.metadata.core.name),
         ):
             if os.path.isfile(os.path.join(self.root, project_name, '__init__.py')):
-                self.__packages.append(project_name)
-                break
-            elif os.path.isfile(os.path.join(self.root, 'src', project_name, '__init__.py')):
-                self.__packages.append(f'src/{project_name}')
-                break
-            elif os.path.isfile(os.path.join(self.root, f'{project_name}.py')):
-                self.__only_include.append(f'{project_name}.py')
-                break
-            else:
-                from glob import glob
+                normalized_project_name = self.get_raw_fs_path_name(self.root, project_name)
+                return FileSelectionOptions([], exclude, [normalized_project_name], [])
 
-                possible_namespace_packages = glob(os.path.join(self.root, '*', project_name, '__init__.py'))
-                if len(possible_namespace_packages) == 1:
-                    relative_path = os.path.relpath(possible_namespace_packages[0], self.root)
-                    namespace = relative_path.split(os.sep)[0]
-                    self.__packages.append(namespace)
-                    break
-        else:
-            self.__include.append('*.py')
-            self.__exclude.append('test*')
+            if os.path.isfile(os.path.join(self.root, 'src', project_name, '__init__.py')):
+                normalized_project_name = self.get_raw_fs_path_name(os.path.join(self.root, 'src'), project_name)
+                return FileSelectionOptions([], exclude, [f'src/{normalized_project_name}'], [])
+
+            module_file = f'{project_name}.py'
+            if os.path.isfile(os.path.join(self.root, module_file)):
+                normalized_project_name = self.get_raw_fs_path_name(self.root, module_file)
+                return FileSelectionOptions([], exclude, [], [module_file])
+
+            from glob import glob
+
+            possible_namespace_packages = glob(os.path.join(self.root, '*', project_name, '__init__.py'))
+            if len(possible_namespace_packages) == 1:
+                relative_path = os.path.relpath(possible_namespace_packages[0], self.root)
+                namespace = relative_path.split(os.sep)[0]
+                return FileSelectionOptions([], exclude, [namespace], [])
+
+        if self.bypass_selection or self.build_artifact_spec is not None or self.get_force_include():
+            self.set_exclude_all()
+            return FileSelectionOptions([], exclude, [], [])
+
+        message = (
+            'Unable to determine which files to ship inside the wheel using the following heuristics: '
+            'https://hatch.pypa.io/latest/plugins/builder/wheel/#default-file-selection\n\nAt least one '
+            'file selection option must be defined in the `tool.hatch.build.targets.wheel` table, see: '
+            'https://hatch.pypa.io/latest/config/build/\n\nAs an example, if you intend to ship a '
+            'directory named `foo` that resides within a `src` directory located at the root of your '
+            'project, you can define the following:\n\n[tool.hatch.build.targets.wheel]\n'
+            'packages = ["src/foo"]'
+        )
+        raise ValueError(message)
 
     def default_include(self) -> list[str]:
-        if not self.__include_defined:
-            self.set_default_file_selection()
-
-        return self.__include
+        return self.default_file_selection_options.include
 
     def default_exclude(self) -> list[str]:
-        if not self.__include_defined:
-            self.set_default_file_selection()
-
-        return self.__exclude
+        return self.default_file_selection_options.exclude
 
     def default_packages(self) -> list[str]:
-        if not self.__include_defined:
-            self.set_default_file_selection()
-
-        return self.__packages
+        return self.default_file_selection_options.packages
 
     def default_only_include(self) -> list[str]:
-        if not self.__include_defined:
-            self.set_default_file_selection()
-
-        return self.__only_include
+        return self.default_file_selection_options.only_include
 
     @property
     def core_metadata_constructor(self) -> Callable[..., str]:
@@ -259,13 +266,15 @@ class WheelBuilderConfig(BuilderConfig):
                         f'cannot be an empty string'
                     )
                     raise ValueError(message)
-                elif not isinstance(relative_path, str):
+
+                if not isinstance(relative_path, str):
                     message = (
                         f'Path for source `{source}` in field '
                         f'`tool.hatch.build.targets.{self.plugin_name}.shared-data` must be a string'
                     )
                     raise TypeError(message)
-                elif not relative_path:
+
+                if not relative_path:
                     message = (
                         f'Path for source `{source}` in field '
                         f'`tool.hatch.build.targets.{self.plugin_name}.shared-data` cannot be an empty string'
@@ -291,13 +300,15 @@ class WheelBuilderConfig(BuilderConfig):
                         f'cannot be an empty string'
                     )
                     raise ValueError(message)
-                elif not isinstance(relative_path, str):
+
+                if not isinstance(relative_path, str):
                     message = (
                         f'Path for source `{source}` in field '
                         f'`tool.hatch.build.targets.{self.plugin_name}.extra-metadata` must be a string'
                     )
                     raise TypeError(message)
-                elif not relative_path:
+
+                if not relative_path:
                     message = (
                         f'Path for source `{source}` in field '
                         f'`tool.hatch.build.targets.{self.plugin_name}.extra-metadata` cannot be an empty string'
@@ -338,6 +349,33 @@ class WheelBuilderConfig(BuilderConfig):
 
         return self.__macos_max_compat
 
+    @cached_property
+    def bypass_selection(self) -> bool:
+        bypass_selection = self.target_config.get('bypass-selection', False)
+        if not isinstance(bypass_selection, bool):
+            message = f'Field `tool.hatch.build.targets.{self.plugin_name}.bypass-selection` must be a boolean'
+            raise TypeError(message)
+
+        return bypass_selection
+
+    if sys.platform in {'darwin', 'win32'}:
+
+        @staticmethod
+        def get_raw_fs_path_name(directory: str, name: str) -> str:
+            normalized = name.casefold()
+            entries = os.listdir(directory)
+            for entry in entries:
+                if entry.casefold() == normalized:
+                    return entry
+
+            return name  # no cov
+
+    else:
+
+        @staticmethod
+        def get_raw_fs_path_name(directory: str, name: str) -> str:  # noqa: ARG004
+            return name
+
 
 class WheelBuilder(BuilderInterface):
     """
@@ -349,10 +387,14 @@ class WheelBuilder(BuilderInterface):
     def get_version_api(self) -> dict[str, Callable]:
         return {'standard': self.build_standard, 'editable': self.build_editable}
 
-    def get_default_versions(self) -> list[str]:
+    def get_default_versions(self) -> list[str]:  # noqa: PLR6301
         return ['standard']
 
-    def clean(self, directory: str, versions: list[str]) -> None:
+    def clean(  # noqa: PLR6301
+        self,
+        directory: str,
+        versions: list[str],  # noqa: ARG002
+    ) -> None:
         for filename in os.listdir(directory):
             if filename.endswith('.whl'):
                 os.remove(os.path.join(directory, filename))
@@ -384,8 +426,8 @@ class WheelBuilder(BuilderInterface):
     def build_editable(self, directory: str, **build_data: Any) -> str:
         if self.config.dev_mode_dirs:
             return self.build_editable_explicit(directory, **build_data)
-        else:
-            return self.build_editable_detection(directory, **build_data)
+
+        return self.build_editable_detection(directory, **build_data)
 
     def build_editable_detection(self, directory: str, **build_data: Any) -> str:
         from editables import EditableProject
@@ -437,7 +479,8 @@ class WheelBuilder(BuilderInterface):
                 for relative_path in exposed_packages.values():
                     editable_project.add_to_path(os.path.dirname(relative_path))
 
-            for filename, content in sorted(editable_project.files()):
+            for raw_filename, content in sorted(editable_project.files()):
+                filename = raw_filename
                 if filename.endswith('.pth') and not filename.startswith('_'):
                     filename = f'_{filename}'
 
@@ -449,7 +492,8 @@ class WheelBuilder(BuilderInterface):
                 records.write(record)
 
             extra_dependencies = list(build_data['dependencies'])
-            for dependency in editable_project.dependencies():
+            for raw_dependency in editable_project.dependencies():
+                dependency = raw_dependency
                 if dependency == 'editables':
                     dependency += f'~={EDITABLES_MINIMUM_VERSION}'
                 else:  # no cov
@@ -533,7 +577,8 @@ class WheelBuilder(BuilderInterface):
         # extra_metadata/ - write last
         self.add_extra_metadata(archive, records, build_data)
 
-    def write_archive_metadata(self, archive: WheelArchive, records: RecordFile, build_data: dict[str, Any]) -> None:
+    @staticmethod
+    def write_archive_metadata(archive: WheelArchive, records: RecordFile, build_data: dict[str, Any]) -> None:
         from packaging.tags import parse_tag
 
         metadata = f"""\
@@ -642,7 +687,7 @@ Root-Is-Purelib: {'true' if build_data['pure_python'] else 'false'}
 
         return '-'.join(tag_parts)
 
-    def get_default_build_data(self) -> dict[str, Any]:
+    def get_default_build_data(self) -> dict[str, Any]:  # noqa: PLR6301
         return {
             'infer_tag': False,
             'pure_python': True,

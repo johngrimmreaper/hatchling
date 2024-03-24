@@ -1,6 +1,7 @@
 hatchling (1.22.4-1) UNRELEASED; urgency=medium
 
   * New upstream release.
+  * Bump copyright years.
 
  -- Stefano Rivera <stefanor@debian.org>  Sun, 24 Mar 2024 15:47:38 -0400
 

@@ -1,6 +1,6 @@
 Metadata-Version: 2.3
 Name: hatchling
-Version: 1.25.0
+Version: 1.26.3
 Summary: Modern, extensible Python build backend
 Project-URL: Homepage, https://hatch.pypa.io/latest/
 Project-URL: Sponsor, https://github.com/sponsors/ofek
@@ -8,8 +8,7 @@ Project-URL: History, https://hatch.pypa.io/dev/history/hatchling/
 Project-URL: Tracker, https://github.com/pypa/hatch/issues
 Project-URL: Source, https://github.com/pypa/hatch/tree/master/backend
 Author-email: Ofek Lev <oss@ofek.dev>
-License-Expression: MIT
-License-File: LICENSE.txt
+License: MIT
 Keywords: build,hatch,packaging
 Classifier: Development Status :: 5 - Production/Stable
 Classifier: Intended Audience :: Developers
@@ -26,7 +25,7 @@ Classifier: Programming Language :: Python :: Implementation :: PyPy
 Classifier: Topic :: Software Development :: Build Tools
 Classifier: Topic :: Software Development :: Libraries :: Python Modules
 Requires-Python: >=3.8
-Requires-Dist: packaging>=23.2
+Requires-Dist: packaging>=24.2
 Requires-Dist: pathspec>=0.10.1
 Requires-Dist: pluggy>=1.0.0
 Requires-Dist: tomli>=1.2.2; python_version < '3.11'

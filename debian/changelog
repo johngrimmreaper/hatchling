@@ -1,9 +1,9 @@
-hatchling (1.26.3-1) UNRELEASED; urgency=medium
+hatchling (1.26.3-1) unstable; urgency=medium
 
   * New upstream release.
   * Bump python3-packaging Build-Depends.
 
- -- Stefano Rivera <stefanor@debian.org>  Fri, 15 Nov 2024 09:17:29 +0100
+ -- Stefano Rivera <stefanor@debian.org>  Sun, 17 Nov 2024 10:21:18 +0100
 
 hatchling (1.25.0-1) unstable; urgency=medium
 

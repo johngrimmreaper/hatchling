@@ -1,3 +1,10 @@
+hatchling (1.27.0-1~bpo12+1) bookworm-backports; urgency=medium
+
+  * Team upload.
+  * Rebuild for bookworm-backports.
+
+ -- Philipp Huebner <debalance@debian.org>  Thu, 26 Jun 2025 11:52:24 +0200
+
 hatchling (1.27.0-1) unstable; urgency=medium
 
   * New upstream release.

@@ -1,6 +1,7 @@
 hatchling (1.29.0-1) UNRELEASED; urgency=medium
 
   * New upstream release.
+  * Bump Standards-Version to 4.7.3, drop Priority: optional.
 
  -- Stefano Rivera <stefanor@debian.org>  Tue, 03 Mar 2026 11:38:08 -0400
 
